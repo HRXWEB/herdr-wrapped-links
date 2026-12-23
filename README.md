@@ -1,6 +1,6 @@
 # Wrapped Links for Herdr
 
-Cmd-click either part of a local file path split across two terminal lines. On Linux, use Ctrl-click. The file opens in Herdr's built-in editor or image preview.
+Cmd-click a recognized fragment of a local file path split across two terminal lines. On Linux, use Ctrl-click. The file opens in Herdr's built-in editor or image preview.
 
 ![A path split after image- on the left opens palette.js on the right](preview.png)
 
@@ -40,14 +40,14 @@ Cmd-click or Ctrl-click either fragment to open `match.js`. To remove the mod, r
 ## Scope and access
 
 - Local Unix-style paths starting with `./`, `../` or `/` and ending in a file extension. The split may occur inside a directory name. Spaces inside paths, remote machines and more than one hard break are unsupported.
-- Herdr must recognize the clicked fragment as a file link. A bare filename might never reach a handler. If the same fragment appears several times, the first matching regular file wins.
-- Reads terminal rows near the viewport and invokes the local `test -f` program with separate arguments. It sends the path to Herdr's editor. No network requests, saved terminal logs or additional key bindings.
+- Herdr must recognize the clicked fragment as a file link. If a line ends in a directory slash and only a filename appears below, click the directory. Herdr skips bare filenames. If the same fragment appears several times, the first matching regular file wins.
+- Reads terminal rows near the viewport and invokes the local `test -f` program with separate arguments. For HTML files, an active `html-browser-links` layout entry enables a local shell lookup for `terminal-browser`. When available, it opens the page in a new split. Pages can run scripts and load network resources. Other files and HTML without a browser open in the editor.
 
 ## Development
 
 Tested on Herdr Desktop 0.1.21 for macOS. Use Node.js 22.18+ for the tests.
 
 ```sh
-node --test mods/wrapped-links/match.test.mjs
+node --test link.test.mjs mods/wrapped-links/match.test.mjs
 herdr-app check mods/wrapped-links
 ```

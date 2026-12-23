@@ -1,4 +1,4 @@
-import { exec, panes, run, setShared, terminalRows } from "herdr";
+import { exec, layout, panes, run, setShared, terminalRows } from "herdr";
 import { candidates, logicalLines } from "./match.js";
 
 function visibleLines(terminal, scroll) {
@@ -14,18 +14,38 @@ function visibleLines(terminal, scroll) {
   return logicalLines(rows);
 }
 
+// Respect the active layout’s opt-in to HTML rendering.
+async function openHtml(path, pane) {
+  if (!/\.html?$/i.test(path) || !layout()?.link_handlers?.includes("html-browser-links")) return false;
+  const browser = await exec("sh", ["-c", "command -v terminal-browser"], { timeout: 3000 });
+  const executable = browser.stdout.trim();
+  if (browser.code !== 0 || !executable.startsWith("/") || /[\0\r\n]/.test(executable)) return false;
+  run("pane.split", { pane, direction: "right", argv: [executable, "open", "--no-merge", path] });
+  return true;
+}
+
 export async function handleLink({ link, source }) {
-  if (link.kind !== "file" || link.path || source.machine || !source.tab) return "pass";
+  if (link.kind !== "file" || source.machine || !source.tab) return "pass";
+  // Herdr resolves an existing directory even when the filename wraps.
+  if (link.path && !link.raw.endsWith("/")) return "pass";
   const pane = panes().find(p => p.pane === source.pane);
   if (!pane) return "pass";
   const { scroll } = pane;
   for (const raw of candidates(visibleLines(source.terminal, scroll), link.raw)) {
-    if (!raw.startsWith("/") && !source.cwd) continue;
-    const path = raw.startsWith("/") ? raw : source.cwd + "/" + raw;
+    if (link.path && !raw.startsWith(link.raw)) continue;
+    if (!link.path && !raw.startsWith("/") && !source.cwd) continue;
+    const path = link.path
+      ? link.path.replace(/\/?$/, "/") + raw.slice(link.raw.length)
+      : raw.startsWith("/") ? raw : source.cwd + "/" + raw;
     try {
       if ((await exec("test", ["-f", path], { timeout: 3000 })).code !== 0) continue;
     } catch {
       return "pass";
+    }
+    try {
+      if (await openHtml(path, source.pane)) return "handled";
+    } catch {
+      // Keep the editor fallback when browser discovery fails.
     }
     const tab = source.tab;
     const editor = panes().find(p => p.tab === tab && p.mod === "file-editor");
