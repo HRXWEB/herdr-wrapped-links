@@ -18,8 +18,8 @@ globalThis.herdr = {
     rows: ["  Report (../reports/run-01/", "  " + filename + ")。"].map(line =>
       ({ cells: Array.from(line, text => ({ text })), wrapped: false })),
   }),
-  exec: async (command, args) => {
-    calls.push([command, args]);
+  exec: async (command, args, { on }) => {
+    calls.push([command, args, on]);
     if (command === "test") return { code: exists ? 0 : 1 };
     return { code: 0, stdout: "/bin/terminal-browser\n" };
   },
@@ -40,7 +40,7 @@ test.beforeEach(() => {
 
 test("resolved directory followed by a bare HTML filename opens the browser", async () => {
   assert.equal(await handleLink({ source, link: directory }), "handled");
-  assert.deepEqual(calls[0], ["test", ["-f", "/reports/run-01/report.html"]]);
+  assert.deepEqual(calls[0], ["test", ["-f", "/reports/run-01/report.html"], null]);
   assert.deepEqual(calls.at(-1)[1].argv, ["/bin/terminal-browser", "open", "--no-merge", "/reports/run-01/report.html"]);
 });
 
@@ -60,8 +60,31 @@ test("a PNG opens the editor and a missing file passes through", async () => {
   assert.equal(calls.length, 1);
 });
 
-test("leave resolved files and remote sources alone", async () => {
+test("leave resolved files alone", async () => {
   assert.equal(await handleLink({ source, link: { ...directory, raw: "./report.html", path: "/report.html" } }), "pass");
-  assert.equal(await handleLink({ source: { ...source, machine: "remote" }, link: directory }), "pass");
   assert.deepEqual(calls, []);
+});
+
+const remote = { ...source, machine: "build", cwd: "/work/project" };
+const prefix = { ...directory, path: null };
+test("remote HTML checks and browser discovery run on the source machine", async () => {
+  assert.equal(await handleLink({ source: remote, link: prefix }), "handled");
+  const path = "/work/project/../reports/run-01/report.html";
+  assert.deepEqual(calls, [
+    ["test", ["-f", path], "build"],
+    ["sh", ["-lc", "command -v terminal-browser"], "build"],
+    ["pane.split", { pane: "p", direction: "right", argv: ["/bin/terminal-browser", "open", "--no-merge", path] }],
+  ]);
+});
+
+test("remote images use the source editor machine and never fall back to local files", async () => {
+  filename = "image.png";
+  assert.equal(await handleLink({ source: remote, link: prefix }), "handled");
+  assert.equal(calls[0][2], "build");
+  assert.equal(calls[1][1].on, "build");
+  calls = [];
+  exists = false;
+  assert.equal(await handleLink({ source: remote, link: prefix }), "pass");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][2], "build");
 });
